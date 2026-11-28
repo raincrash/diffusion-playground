@@ -111,9 +111,9 @@ def denoising(model, device):
 
 def training():
     """Loss over training, and the same starting noise sampled at several points in training."""
-    iters, losses = zip(*[map(float, line.split(",")) for line in (RUN / "log.csv").read_text().split()[1:]])
+    rows = [line.split(",") for line in (RUN / "log.csv").read_text().split()[1:]]
     fig, ax = plt.subplots(figsize=(6, 3.5))
-    ax.plot(iters, losses, alpha=0.4)
+    ax.plot([float(i) for i, _ in rows], [float(l) for _, l in rows], alpha=0.4)
     ax.set_xlabel("iteration")
     ax.set_ylabel("loss")
     ax.set_yscale("log")

@@ -1,6 +1,6 @@
-"""Figures that show how DDPM works. Saved to ddpm/figures/.
+"""Figures that show how DDPM works. Saved to ddpm/figures/ (committed, unlike runs/).
 
-  uv run python -m ddpm.figures
+  uv run python -m ddpm.figures    # train.py also runs this when it finishes
 
 The first two only need the data. The rest need a trained model (runs/ddpm/model.pt)
 and are skipped until there is one.
@@ -135,9 +135,9 @@ def samples(model, device):
     plots.save_samples(ddpm.sample(model, 32, device), OUT / "samples.png")
 
 
-if __name__ == "__main__":
+def make_all(images=None):
     device = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
-    images = data.load()
+    images = data.load() if images is None else images
     schedule()
     forward(images)
     if (RUN / "model.pt").exists():
@@ -149,3 +149,7 @@ if __name__ == "__main__":
         training()
         samples(model, device)
     print(f"figures in {OUT}/")
+
+
+if __name__ == "__main__":
+    make_all()

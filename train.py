@@ -6,7 +6,8 @@
   uv run train.py --method consistency --teacher runs/ddpm/model.pt   # -> runs/consistency/
 
 Every run folder gets: the checkpoint(s), <name>-log.csv (loss over time),
-<name>-loss.png, and a sample grid every --save-every iterations.
+<name>-loss.png, and a sample grid every --save-every iterations (always from
+the same starting noise, also kept in <name>-previews.pt for visualize.py).
 
 Stopped halfway? Run the same command again: it resumes from the last save.
 --fresh starts over. --fake trains on random images (checks the code, learns nothing).
@@ -45,13 +46,15 @@ def parse_args():
     p.add_argument("--target-ema", type=float, default=0.95, help="consistency: EMA decay of the target network")
     p.add_argument("--out", help="output folder (default runs/<method>)")
     p.add_argument("--log-every", type=int, default=100)
-    p.add_argument("--save-every", type=int, default=5000)
+    p.add_argument("--save-every", type=int, default=2000)
     p.add_argument("--fresh", action="store_true", help="ignore existing checkpoints and start over")
+    p.add_argument("--fp32", action="store_true", help="train in full fp32 (default: bf16 autocast, ~1.4x faster on mps)")
     p.add_argument("--fake", action="store_true", help="random data, for a quick code check")
     a = p.parse_args()
     a.out = Path(a.out or f"runs/{a.method}")
-    defaults = {"ddpm": (100_000, 2e-4), "flow": (100_000, 2e-4),
-                "progressive": (10_000, 5e-5), "consistency": (50_000, 2e-5)}[a.method]
+    # Sized for ~2 it/s on an M5 Pro (bf16, batch 64): about 5-6 hours per method.
+    defaults = {"ddpm": (40_000, 2e-4), "flow": (40_000, 2e-4),
+                "progressive": (4_000, 5e-5), "consistency": (20_000, 2e-5)}[a.method]
     a.iters = a.iters or defaults[0]
     a.lr = a.lr or defaults[1]
     return a
@@ -89,7 +92,9 @@ def fit(name, model, loss_fn, args, dev, batches, preview, ema=None, extra_nets=
     for it in range(start_it + 1, args.iters + 1):
         for group in opt.param_groups:
             group["lr"] = args.lr * min(1.0, it / WARMUP)
-        loss = loss_fn(next(batches).to(dev))
+        # bf16 autocast: the network runs in bfloat16, weights and optimizer stay fp32.
+        with torch.autocast(dev.type, dtype=torch.bfloat16, enabled=not args.fp32 and dev.type != "cpu"):
+            loss = loss_fn(next(batches).to(dev)).float()
         opt.zero_grad(set_to_none=True)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -115,7 +120,13 @@ def fit(name, model, loss_fn, args, dev, batches, preview, ema=None, extra_nets=
                         "opt": opt.state_dict(), "ema": None, **state, **info}, ckpt_path)
             net = (ema if ema is not None else model).eval()
             torch.manual_seed(0)  # same noise every time, so grids are comparable across iterations
-            plots.save_samples(preview(net), args.out / f"{name}-{it:06d}.png", f"{name}, iteration {it}")
+            samples = preview(net)
+            plots.save_samples(samples, args.out / f"{name}-{it:06d}.png", f"{name}, iteration {it}")
+            # Keep every preview, for visualize.py's "faces appearing during training" figure.
+            previews_path = args.out / f"{name}-previews.pt"
+            previews = torch.load(previews_path) if previews_path.exists() else {}
+            previews[it] = samples.half().cpu()
+            torch.save(previews, previews_path)
             plots.plot_losses({name: log_path}, args.out / f"{name}-loss.png", f"{args.method}: {name}")
             model.train()
 

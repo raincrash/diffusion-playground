@@ -41,6 +41,9 @@ A stopped `train.py` resumes when you run the same command again. Add `--fake` t
 | `trajectory` | x_t and the model's x0 guess at every sampling step |
 | `steps` | same starting noise at 1–100 steps |
 | `losses` | every training curve |
+| `progress` | same noise at every checkpoint: faces appearing during training; one row per progressive round |
+
+Figures land in `results/figures/` and are committed, so the repo shows how each method behaves without retraining.
 
 Runs on Apple silicon (`mps`), CUDA or CPU.
 

@@ -3,8 +3,8 @@
 Same UNet (~9M params), same data (CelebA 64×64), one change at a time.
 
 - [x] **0a. Data:** CelebA downloaded and preprocessed (`data/celeba64.npy`), 10k real faces + Inception features cached for FID.
-- [ ] **0b. Speed:** `uv run train.py --method ddpm --iters 500 --out runs/speedtest`, read it/s, then set `--iters` so each base model trains in a few hours. Delete `runs/speedtest`.
-- [ ] **0c. Before training:** `uv run visualize.py schedule` and `forward` (no model needed).
+- [x] **0b. Speed:** 1.44 it/s fp32, 1.94 it/s bf16 (M5 Pro, batch 64). Data loading is not the bottleneck. Budget: DDPM and flow 40k iters, progressive 4k per round, consistency 20k.
+- [x] **0c. Before training:** `visualize.py schedule` and `forward`.
 - [ ] **1. DDPM:** `train.py --method ddpm`. Evaluate at 1000 / 250 / 100 ancestral steps. This is the baseline.
 - [ ] **2. DDIM:** no training. Same checkpoint at 100 / 50 / 20 / 10 / 5 steps. How far can a better sampler alone go?
 - [ ] **3. Flow matching:** `train.py --method flow`, same budget as DDPM. 100 down to 1 Euler steps. Do straight paths help at low step counts?

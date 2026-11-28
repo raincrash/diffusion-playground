@@ -7,6 +7,7 @@
   uv run visualize.py steps --ckpt runs/ddpm/model.pt --sampler ddim --steps 1,2,5,10,50
                                      # same starting noise, different step counts
   uv run visualize.py losses         # every training curve in runs/
+  uv run visualize.py progress       # same noise at every checkpoint: faces appearing during training
   uv run visualize.py all            # everything that the trained checkpoints allow
 """
 
@@ -136,10 +137,39 @@ def losses():
     plots.save(fig, OUT / "losses.png")
 
 
+def progress(rows=8):
+    """Previews from train.py use the same starting noise at every save, so each column
+    follows one face as the network learns. Progressive also gets one row per round."""
+    for path in sorted(Path("runs").glob("*/*-previews.pt")):
+        run, name = path.parent.name, path.name.removesuffix("-previews.pt")
+        previews = torch.load(path)
+        iters = sorted(previews)
+        picks = sorted({iters[round(i)] for i in np.linspace(0, len(iters) - 1, min(rows, len(iters)))})
+        fig, axes = plt.subplots(len(picks), 1, figsize=(8, 1.15 * len(picks)), squeeze=False)
+        for ax, it in zip(axes[:, 0], picks):
+            plots.show(ax, previews[it][:8].float(), 8)
+            ax.set_ylabel(f"iter {it}", rotation=0, ha="right", va="center", fontsize=9)
+        fig.suptitle(f"{run} ({name}): same noise, through training")
+        plots.save(fig, OUT / f"progress-{run}-{name}.png")
+
+    rounds = sorted(Path("runs/progressive").glob("steps*-previews.pt"),
+                    key=lambda p: -int(p.name.removeprefix("steps").removesuffix("-previews.pt")))
+    if rounds:
+        fig, axes = plt.subplots(len(rounds), 1, figsize=(8, 1.15 * len(rounds)), squeeze=False)
+        for ax, path in zip(axes[:, 0], rounds):
+            previews = torch.load(path)
+            plots.show(ax, previews[max(previews)][:8].float(), 8)
+            n = int(path.name.removeprefix("steps").removesuffix("-previews.pt"))
+            ax.set_ylabel(f"{n} step{'s' * (n > 1)}", rotation=0, ha="right", va="center", fontsize=9)
+        fig.suptitle("progressive distillation: each round halves the steps (same noise)")
+        plots.save(fig, OUT / "progressive-rounds.png")
+
+
 def everything():
     schedule()
     forward()
     losses()
+    progress()
     found = {
         "runs/ddpm/model.pt": [("ddpm", 1000), ("ddim", 20)],
         "runs/flow/model.pt": [("flow", 20)],
@@ -158,7 +188,7 @@ def everything():
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("figure", choices=["schedule", "forward", "trajectory", "steps", "losses", "all"])
+    p.add_argument("figure", choices=["schedule", "forward", "trajectory", "steps", "losses", "progress", "all"])
     p.add_argument("--ckpt")
     p.add_argument("--sampler", choices=evaluate.SAMPLERS)
     p.add_argument("--steps", default="20", help="an int, or a comma list for `steps`")
@@ -168,5 +198,6 @@ if __name__ == "__main__":
     elif a.figure == "steps":
         steps_figure(a.ckpt, a.sampler, [int(s) for s in a.steps.split(",")])
     else:
-        {"schedule": schedule, "forward": forward, "losses": losses, "all": everything}[a.figure]()
+        {"schedule": schedule, "forward": forward, "losses": losses, "progress": progress,
+         "all": everything}[a.figure]()
     print(f"figures in {OUT}/")

@@ -1,0 +1,73 @@
+"""Train a DDPM on CelebA faces.
+
+  uv run python -m ddpm.train                  # ~5.5 hours on an M5 Pro, writes to runs/ddpm/
+  uv run python -m ddpm.train --resume         # continue after stopping (also: --iters 80000 to go longer)
+  uv run python -m ddpm.train --fake --iters 4 # check the code runs, on random images
+
+Every 2000 iterations it saves the model and a grid of samples, always drawn from
+the same starting noise, so you can watch the faces form.
+"""
+
+import argparse
+import copy
+import time
+from pathlib import Path
+
+import torch
+
+from ddpm import ddpm
+from shared import data, plots
+from shared.unet import UNet
+
+p = argparse.ArgumentParser()
+p.add_argument("--iters", type=int, default=40_000)
+p.add_argument("--batch", type=int, default=64)
+p.add_argument("--lr", type=float, default=2e-4)
+p.add_argument("--out", default="runs/ddpm")
+p.add_argument("--resume", action="store_true")
+p.add_argument("--fake", action="store_true")
+args = p.parse_args()
+
+device = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
+out = Path(args.out)
+out.mkdir(parents=True, exist_ok=True)
+
+images = data.load(fake=args.fake)
+model = UNet().to(device)
+ema = copy.deepcopy(model)  # a slow-moving average of the weights; we sample from this one
+opt = torch.optim.Adam(model.parameters(), lr=args.lr)
+start = 1
+if args.resume:
+    ckpt = torch.load(out / "model.pt", map_location=device)
+    model.load_state_dict(ckpt["model"])
+    ema.load_state_dict(ckpt["ema"])
+    opt.load_state_dict(ckpt["opt"])
+    start = ckpt["iter"] + 1
+else:
+    (out / "log.csv").write_text("iter,loss\n")
+print(f"{sum(p.numel() for p in model.parameters()) / 1e6:.1f}M parameters, training on {device}")
+
+tick, last = time.time(), start - 1
+for it in range(start, args.iters + 1):
+    x0 = data.get_batch(images, args.batch).to(device)
+    with torch.autocast(device, dtype=torch.bfloat16):  # bf16 is ~1.4x faster on Apple GPUs
+        loss = ddpm.loss(model, x0)
+    opt.zero_grad()
+    loss.backward()
+    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+    opt.step()
+    with torch.no_grad():
+        for e, m in zip(ema.parameters(), model.parameters()):
+            e.lerp_(m, 0.0005)  # ema = 0.9995 * ema + 0.0005 * model
+
+    if it % 100 == 0 or args.fake:
+        print(f"iter {it}  loss {loss.item():.4f}  {(it - last) / (time.time() - tick):.2f} it/s", flush=True)
+        tick, last = time.time(), it
+        with open(out / "log.csv", "a") as f:
+            f.write(f"{it},{loss.item():.5f}\n")
+
+    if it % 2000 == 0 or it == args.iters:
+        torch.save({"model": model.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(), "iter": it},
+                   out / "model.pt")
+        torch.manual_seed(0)  # same starting noise every time
+        plots.save_samples(ddpm.sample(ema, 8, device), out / f"samples-{it:06d}.png")

@@ -1,19 +1,15 @@
 [project]
 name = "diffusion-playground"
 version = "0.1.0"
-description = "DDPM, DDIM, flow matching, progressive and consistency distillation, from scratch on CelebA 64x64"
+description = "Learning diffusion models one paper at a time, on CelebA 64x64"
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "torch>=2.4",
-    "torchvision>=0.19",
     "numpy",
     "pillow",
+    "matplotlib",
     "pyarrow",
     "huggingface_hub",
-    "tqdm",
-    "matplotlib",
-    "clean-fid",
-    "scipy",
 ]
 
 [tool.uv]

@@ -1,8 +1,9 @@
 """The network every method shares: a small version of the DDPM UNet.
 
-Input: a noisy image x (B x 3 x 64 x 64) and a time t in [0, 1] (B,).
+Input: a noisy image x (B x 3 x 64 x 64) and its timestep t (B,), a number
+between 0 and 1000 (DDPM uses the integers 0..999).
 Output: a tensor with the same shape as x. What that output *means* depends on
-the method (the noise for DDPM, a velocity for flow matching, ...).
+the method: in DDPM it is the noise that was added to the image.
 
 Layout at 64x64 with ch=64, mults=(1, 2, 2, 2):
   64x64 (64 ch) -> 32x32 (128) -> 16x16 (128, + attention) -> 8x8 (128)
@@ -18,11 +19,11 @@ import torch.nn.functional as F
 
 
 def timestep_embedding(t, dim):
-    """Sinusoidal features of t, like positional encodings in transformers.
-    t is scaled by 1000 so the frequencies match the DDPM paper's integer steps."""
+    """Sinusoidal features of t, like positional encodings in transformers:
+    tells the network how noisy its input is."""
     half = dim // 2
     freqs = torch.exp(-math.log(10000) * torch.arange(half, device=t.device) / half)
-    args = 1000 * t[:, None].float() * freqs[None]
+    args = t[:, None].float() * freqs[None]
     return torch.cat([args.sin(), args.cos()], dim=1)
 
 

@@ -1,48 +1,44 @@
 # diffusion-playground
 
-Learning diffusion models by building them, one paper at a time, in plain PyTorch on CelebA faces (64×64).
+I'm learning diffusion models by implementing the papers in the order they came out, in plain PyTorch, on 64×64 CelebA faces, on my MacBook. Each folder is one paper: the method in one short file, a training loop if it needs one, and a README that explains it through its figures.
 
 ![samples](ddpm/figures/samples.png)
 
-*Faces made from pure noise by the DDPM in [`ddpm/`](ddpm/): a 9M-parameter network, 80k training iterations on a laptop.*
+Faces from pure noise. That's a 9M-parameter DDPM after 80k iterations, about 12 hours on an M5 Pro.
 
-## Plan
+## steps
 
-Four steps, in the order the research happened. Each one keeps what came before and changes one thing.
+- [x] [`ddpm/`](ddpm/): add noise 1000 times, train a network to predict it, generate by removing it 1000 times. ([Ho et al., 2020](https://arxiv.org/abs/2006.11239))
+- [x] [`ddim/`](ddim/): the same network, sampled without the random part of each step, so it can skip steps. 50 steps instead of 1000. ([Song et al., 2020](https://arxiv.org/abs/2010.02502))
+- [ ] `flow_matching/`: train the network to go from noise to image in a straight line. ([Lipman et al., 2022](https://arxiv.org/abs/2210.02747); [Liu et al., 2022](https://arxiv.org/abs/2209.03003))
+- [ ] `consistency/`: distil the DDPM into a model that does it in one step. ([Song et al., 2023](https://arxiv.org/abs/2303.01469))
 
-| Step | Paper | New idea | What it shows | Status |
-|---|---|---|---|---|
-| [`ddpm/`](ddpm/) | Ho et al., 2020 | Destroy images with noise step by step; train a network to predict the noise; generate by removing it, 1000 times | how a face emerges from noise, what the network actually predicts | done |
-| [`ddim/`](ddim/) | Song et al., 2020 | The same trained DDPM, sampled without the random part of each step, so it can take big jumps | faces in 20–50 steps instead of 1000; the same noise gives the same face at any step count | done |
-| `flow_matching/` | Lipman et al., Liu et al., 2022 | Train differently: move in a straight line from noise to image (used by Stable Diffusion 3 and Flux) | why straight paths need fewer steps; how it compares with DDPM at the same budget | next |
-| `consistency/` | Song et al., 2023 | Distil the DDPM into a model that jumps from noise to image in one step | one-step faces, and what is lost compared with many steps | later |
+## ddpm
 
-Each folder has the method in one short file, a `train.py` if it needs training, a `figures.py`, and a README that explains the idea through its figures. [`shared/`](shared/) holds the data loading, the UNet and the plotting helpers, the same for every step.
+![denoising](ddpm/figures/denoising.png)
 
-## DDPM vs DDIM
+Three faces being generated. The noisy rows are what the sampler actually holds; the rows under them are the network's guess of the final face at that point. A blurry average face shows up around step 700, and the last few hundred steps only add detail.
 
-DDIM trains nothing new. It takes the DDPM network as it is and only changes how a step is taken: DDPM adds fresh random noise at every step, DDIM adds none. That one change lets it skip steps.
+## ddim
 
-![ddpm vs ddim](ddim/figures/steps.png)
+![steps](ddim/figures/steps.png)
 
-*Same three starting noises at 10 to 1000 steps. `eta = 1` adds noise at each step like DDPM: a different face every time. `eta = 0` is DDIM: the same face at any step count, already good at 20.*
+The same three starting noises at 10 to 1000 steps. With DDPM-style sampling (`eta = 1`) you get a different face every time. With DDIM (`eta = 0`) you get the same face at every step count, and 20 steps already looks like 1000: 0.6 s instead of 12.3 s for these three. No retraining; it's the same network.
 
-| | DDPM | DDIM |
-|---|---|---|
-| Training | 80k iterations, ~12 h | none: reuses the DDPM network |
-| Steps per face | 1000 | 20–50 |
-| Time for 3 faces (M5 Pro) | 12.3 s | 0.6 s at 50 steps |
-| Same starting noise twice | different faces | the same face |
-| What that allows | | blending two noises blends two faces ([`interpolation.png`](ddim/figures/interpolation.png)) |
-
-DDIM makes sampling fast but leaves the network and its training alone. The next two steps change those: flow matching trains the network to follow straighter paths, and consistency models distil it into a single step.
-
-## Setup
+## run it
 
 ```bash
 uv run python -m shared.data     # downloads CelebA once (1.4 GB) -> data/celeba64.npy
-uv run python -m ddpm.train      # ~12 h on an M5 Pro; draws ddpm/figures/ at the end
-uv run python -m ddim.figures    # a few minutes; uses the trained DDPM
+uv run python -m ddpm.train      # ~12 h on an M5 Pro, draws ddpm/figures/ at the end
+uv run python -m ddim.figures    # a couple of minutes, uses the trained DDPM
 ```
 
-Runs on Apple silicon (`mps`), CUDA or CPU. Training output (checkpoints, sample grids) goes to `runs/`, which is not committed; the figures each README uses are. CelebA is for non-commercial research only and is not included in this repo.
+Works on Apple silicon, CUDA or CPU. Checkpoints go to `runs/` (not committed).
+
+## notes
+
+- The DDPM loss goes flat after ~10k iterations while the samples keep improving until 80k. Judge by the samples.
+- The training loop had a seeding bug: drawing the fixed sample grid also reset the training RNG, so every 2000 iterations reused the same batches (the sawtooth in [`loss.png`](ddpm/figures/loss.png)). Fixed, but I didn't retrain; the committed model is from that run.
+- PyTorch on `mps` is slow for convs; bf16 autocast was the only speedup that helped (~1.4×).
+
+CelebA is for non-commercial research only and isn't included here.

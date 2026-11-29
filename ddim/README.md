@@ -74,4 +74,4 @@ uv run python -m ddim.figures    # needs runs/ddpm/model.pt from ddpm/
 
 The walk is along a sphere (`slerp` in [`figures.py`](figures.py)), not a straight line: random noise of this size always sits near a sphere, and the straight midpoint between two noises would be too small to look like noise.
 
-**Next:** flow matching (coming) changes the training itself, so the paths from noise to face are straight.
+**Next:** [flow matching](../flow_matching/) changes the training itself, so the paths from noise to face are straight.

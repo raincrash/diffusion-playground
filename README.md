@@ -10,8 +10,14 @@ Faces from pure noise. That's a 9M-parameter DDPM after 80k iterations, about 12
 
 - [x] [`ddpm/`](ddpm/): add noise 1000 times, train a network to predict it, generate by removing it 1000 times. ([Ho et al., 2020](https://arxiv.org/abs/2006.11239))
 - [x] [`ddim/`](ddim/): the same network, sampled without the random part of each step, so it can skip steps. 50 steps instead of 1000. ([Song et al., 2020](https://arxiv.org/abs/2010.02502))
-- [ ] `flow_matching/`: train the network to go from noise to image in a straight line. ([Lipman et al., 2022](https://arxiv.org/abs/2210.02747); [Liu et al., 2022](https://arxiv.org/abs/2209.03003))
+- [ ] [`flow_matching/`](flow_matching/): train the network to go from noise to image in a straight line. ([Lipman et al., 2022](https://arxiv.org/abs/2210.02747); [Liu et al., 2022](https://arxiv.org/abs/2209.03003))
 - [ ] `consistency/`: distil the DDPM into a model that does it in one step. ([Song et al., 2023](https://arxiv.org/abs/2303.01469))
+
+Then, using the same CelebA faces, from quickest to build to longest:
+
+- [ ] `editing/`: no training. Run DDIM backwards to turn a real face into its noise, then edit it: fill in a masked region, or turn a rough sketch into a face. ([SDEdit, Meng et al., 2021](https://arxiv.org/abs/2108.01073); [RePaint, Lugmayr et al., 2022](https://arxiv.org/abs/2201.09865))
+- [ ] `guidance/`: train with CelebA's attribute labels (smiling, glasses, blond, …), then ask for them and turn the strength up. How text-to-image control works, with labels in place of text. ([Ho & Salimans, 2022](https://arxiv.org/abs/2207.12598))
+- [ ] `latent_diffusion/`: train a small autoencoder that compresses faces, then run diffusion on the compressed version. How Stable Diffusion works. ([Rombach et al., 2021](https://arxiv.org/abs/2112.10752))
 
 ## ddpm
 

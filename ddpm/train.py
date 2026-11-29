@@ -1,7 +1,7 @@
 """Train a DDPM on CelebA faces.
 
-  uv run python -m ddpm.train                  # ~5.5 hours on an M5 Pro, writes to runs/ddpm/
-  uv run python -m ddpm.train --resume         # continue after stopping (also: --iters 80000 to go longer)
+  uv run python -m ddpm.train                  # 80k iterations, ~12 hours on an M5 Pro, writes to runs/ddpm/
+  uv run python -m ddpm.train --resume         # continue after stopping (also: --iters to change the length)
   uv run python -m ddpm.train --fake --iters 4 # check the code runs, on random images
 
 Every 2000 iterations it saves the model and a grid of samples to runs/ddpm/,
@@ -21,7 +21,7 @@ from shared import data, plots
 from shared.unet import UNet
 
 p = argparse.ArgumentParser()
-p.add_argument("--iters", type=int, default=40_000)
+p.add_argument("--iters", type=int, default=80_000)
 p.add_argument("--batch", type=int, default=64)
 p.add_argument("--lr", type=float, default=2e-4)
 p.add_argument("--out", default="runs/ddpm")
@@ -72,6 +72,7 @@ for it in range(start, args.iters + 1):
                    out / "model.pt")
         torch.manual_seed(0)  # same starting noise every time
         plots.save_samples(ddpm.sample(ema, 8, device), out / f"samples-{it:06d}.png")
+        torch.manual_seed(it)  # back to fresh randomness, or every 2000 iterations would repeat the same batches
 
 # Done: draw the figures that explain DDPM into ddpm/figures/.
 if not args.fake:

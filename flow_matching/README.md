@@ -83,7 +83,21 @@ uv run python -m flow_matching.figures
 
 **Straight vs curved paths** (`trajectories.png`, above). Look at the shape of the lines, not just where they end. With 100 steps both methods find the blobs, but only flow matching gets there along almost straight lines. With 5 steps the straighter paths pay off: flow matching lands near the data, DDIM does not. That is the whole bet of flow matching, on a scale where you can see it.
 
-<!-- filled in once the model is trained: samples.png, steps.png -->
+**Faces** (`samples.png`). 32 faces from the trained model, 50 Euler steps each. Same network, same budget as DDPM, and about as good: most are clean faces, a few have smeared hair or odd backgrounds.
+
+![samples](figures/samples.png)
+
+**Few steps** (`steps.png`). The same three noises through DDIM on the trained DDPM, and through flow matching, at 1 to 50 steps.
+
+![steps](figures/steps.png)
+
+Three things to see:
+
+- At 1 and 2 steps DDIM gives coloured noise. Flow matching gives a blurry average face: one big step along the predicted velocity lands at the average of all the faces that noise could become. Wrong, but on the right side of the line.
+- At 5 steps flow matching is already a clean (soft) face; DDIM's are grainy or broken. This is the straight-path payoff from `trajectories.png`, now on faces.
+- From the same noise, two separately trained networks end up at nearly the same face (rows 1-2 and 5-6). The noise decides most of the face, not the method. The middle pair only matches at 10+ steps: early on, flow matching heads for a different face before it settles.
+
+By 20 steps the two look alike. Flow matching's advantage is the 2-to-10-step range, which is what the next step, consistency models, pushes down to 1.
 
 ## Simplifications and limits
 
@@ -108,6 +122,6 @@ Where it falls short:
 
 - The paths are only roughly straight (see `trajectories.png`), so 1 or 2 steps still fail.
 - The faces are judged by eye; there is no FID.
-- The results on faces are pending: the training run has not finished yet.
+- 1 and 2 steps give a blurry average face, not a real one.
 
 **Next:** consistency models (coming).

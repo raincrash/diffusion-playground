@@ -10,7 +10,7 @@ Faces from pure noise. That's a 9M-parameter DDPM after 80k iterations, about 12
 
 - [x] [`ddpm/`](ddpm/): add noise 1000 times, train a network to predict it, generate by removing it 1000 times. ([Ho et al., 2020](https://arxiv.org/abs/2006.11239))
 - [x] [`ddim/`](ddim/): the same network, sampled without the random part of each step, so it can skip steps. 50 steps instead of 1000. ([Song et al., 2020](https://arxiv.org/abs/2010.02502))
-- [ ] [`flow_matching/`](flow_matching/): train the network to go from noise to image in a straight line. ([Lipman et al., 2022](https://arxiv.org/abs/2210.02747); [Liu et al., 2022](https://arxiv.org/abs/2209.03003))
+- [x] [`flow_matching/`](flow_matching/): train the network to go from noise to image in a straight line. ([Lipman et al., 2022](https://arxiv.org/abs/2210.02747); [Liu et al., 2022](https://arxiv.org/abs/2209.03003))
 - [ ] `consistency/`: distil the DDPM into a model that does it in one step. ([Song et al., 2023](https://arxiv.org/abs/2303.01469))
 
 Then, using the same CelebA faces, from quickest to build to longest:
@@ -30,6 +30,12 @@ Three faces being generated. The noisy rows are what the sampler actually holds;
 ![steps](ddim/figures/steps.png)
 
 The same three starting noises at 10 to 1000 steps. With DDPM-style sampling (`eta = 1`) you get a different face every time. With DDIM (`eta = 0`) you get the same face at every step count, and 20 steps already looks like 1000: 0.6 s instead of 12.3 s for these three. No retraining; it's the same network.
+
+## flow matching
+
+![steps](flow_matching/figures/steps.png)
+
+DDIM on the DDPM vs flow matching, from the same noise. The straight path pays off at few steps: at 5 steps flow matching already gives a clean face, DDIM a grainy one. And two separately trained networks turn the same noise into nearly the same face.
 
 ## run it
 

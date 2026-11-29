@@ -72,3 +72,5 @@ It is still falling, just slowly (mean per 10k iterations: 0.023 → 0.019 → 0
 So judge a diffusion model by its samples, not its loss curve: between 40k and 80k iterations the loss barely moves, but the faces get visibly better.
 
 The sawtooth that repeats every 2000 iterations is a bug, kept here because these figures come from that run: `train.py` reset the random seed to draw the same sample grid each time, and that also reset the batches, so training saw the same 2000 batches over and over. It is fixed now (`torch.manual_seed(it)` after drawing the grid); a new run gives a plain noisy curve.
+
+**Next:** [DDIM](../ddim/) samples from this same network in 50 steps instead of 1000, without training anything new.

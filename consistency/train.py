@@ -6,7 +6,7 @@
 
 Needs the trained DDPM (runs/ddpm/model.pt): it is the teacher, and the student starts from it.
 Every 2000 iterations it saves the model and a grid of one-step samples,
-always from the same starting noise, so you can watch one step turn from a blob into a face.
+always from the same starting noise, so you can watch one step turn into a face.
 At the end it draws the figures in consistency/figures/.
 """
 
@@ -24,10 +24,11 @@ from shared.unet import UNet
 p = argparse.ArgumentParser()
 p.add_argument("--iters", type=int, default=40_000)
 p.add_argument("--batch", type=int, default=64)
-# Fine-tuning a network that already works, so far below DDPM's 2e-4 from scratch.
-# The paper's CD runs used 8e-6 (ImageNet 64) and 1e-5 (LSUN) for 600k iterations at batch 2048;
-# we get 15x fewer iterations, so a little higher.
-p.add_argument("--lr", type=float, default=2e-5)
+# Fine-tuning from DDPM's weights, so below DDPM's 2e-4 from scratch. The paper's CD runs used
+# 8e-6 (ImageNet 64) and 1e-5 (LSUN) for 600k iterations at batch 2048. We get 15x fewer
+# iterations, and the output layer has to relearn its meaning (noise -> clean image), so higher.
+# In 100-iteration tests 1e-4 relearned faster than 2e-5; 4e-5 is a middle, cautious choice.
+p.add_argument("--lr", type=float, default=4e-5)
 p.add_argument("--teacher", default="runs/ddpm/model.pt")
 p.add_argument("--out", default="runs/consistency")
 p.add_argument("--resume", action="store_true")
@@ -43,7 +44,9 @@ images = data.load(fake=args.fake)
 # dropout (its Table 3), and it keeps the target and the teacher deterministic.
 teacher = UNet(dropout=0.0).to(device).eval().requires_grad_(False)
 teacher.load_state_dict(torch.load(args.teacher, map_location=device)["ema"])
-model = copy.deepcopy(teacher).train().requires_grad_(True)  # the student starts as the teacher
+# The student starts from the teacher's weights. Those output the noise, while the student's output
+# is read as the clean image, so it has to relearn that first; the features it has are a head start.
+model = copy.deepcopy(teacher).train().requires_grad_(True)
 # The target network theta^- of Algorithm 2, an EMA of the student with decay mu = 0.95 (the
 # paper's CD setting for ImageNet 64 and LSUN). It changes a little slower than the student,
 # so the student is not chasing a target that moves with every step it takes.
@@ -70,8 +73,7 @@ grid_noise = torch.randn(8, 3, 64, 64, generator=torch.Generator().manual_seed(0
 tick, last = time.time(), start - 1
 for it in range(start, args.iters + 1):
     x0 = data.get_batch(images, args.batch).to(device)
-    # bf16 only for the teacher's step; the student and the target need float32 (see consistency.loss).
-    loss = consistency.loss(model, target, teacher, x0, bf16=True)
+    loss = consistency.loss(model, target, teacher, x0, bf16=True)  # bf16 is ~1.4x faster on Apple GPUs
     opt.zero_grad()
     loss.backward()
     torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)

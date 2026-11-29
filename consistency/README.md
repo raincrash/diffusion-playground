@@ -53,15 +53,25 @@ d(a, b) = sqrt(|a - b|^2 + c^2) - c,     c = 0.00054 * sqrt(3 * 64 * 64) = 0.06
 **What f looks like.** `f` is the network plus a fixed wrapper that makes the boundary condition true no matter what the network outputs (Eq. 5):
 
 ```
-f(x, t) = c_skip(t) * x + c_out(t) * guess_of_x0(x, t)
+f(x, t) = c_skip(t) * x + c_out(t) * network(x, t)
 
 c_skip(t) = 0.25 / ((10 t)^2 + 0.25)          1 at t = 0, about 0 from t = 1 on
 c_out(t)  = 10 t / sqrt((10 t)^2 + 0.25)       0 at t = 0, about 1 from t = 1 on
 ```
 
-- `guess_of_x0 = (x_t - sqrt(1 - alpha_bar_t) * predicted_noise) / sqrt(alpha_bar_t)`, DDPM's guess of the clean face, from the network's noise prediction.
-- At `t = 0`, `f(x, 0) = 1 * x + 0 * guess = x`: the boundary condition, exactly.
-- At every other grid step, `f` is the network's guess of `x0`. So before any training the student is "DDIM in one step": it jumps from `x_t` to its current guess of `x0`. Training changes the network until that guess is the end of the path instead of a blur.
+- `network(x, t)` is the UNet's output, read directly as the clean face (the end of the path).
+- At `t = 0`, `f(x, 0) = 1 * x + 0 * network = x`: the boundary condition, exactly.
+- At every other grid step, `f` is just the network's output.
+
+**Why the network outputs the face, not the noise.** The student starts from the DDPM weights, which predict noise. The obvious alternative, used by [Latent Consistency Models](https://arxiv.org/abs/2310.04378), keeps that meaning and uses DDPM's guess of the face instead:
+
+```
+guess_of_x0 = (x_t - sqrt(1 - alpha_bar_t) * predicted_noise) / sqrt(alpha_bar_t)
+```
+
+Then the untrained student is exactly "DDIM in one step", a nice place to start. But at `t = 999`, `sqrt(alpha_bar_t) = 0.006`: every error in the predicted noise ends up 157 times bigger in the face, and the one-step sample is made exactly there. On the 2D toy data below, that version landed one-step samples 0.29 from the data (0.23 after three times the training); the direct output lands them at 0.14. (bf16 makes it worse still: its rounding alone would blur the guess by 0.36 per pixel at `t = 999`.) The paper's own networks output the face directly too.
+
+The price: the DDPM weights output noise, but the student's output is read as a face. So the student does **not** start as one-step DDIM; it first has to relearn what its output means. The weights still give it a head start: everything the network knows about faces and noise is in there.
 
 **Sampling (Algorithm 1).** One step is `x = f(noise, 999)`. For more steps, add noise back and jump again:
 
@@ -92,7 +102,7 @@ DDIM and flow matching both learn a local direction and follow it in many small 
 | Paper | Code | What it does |
 |---|---|---|
 | Section 4, time grid | `N`, `TS` | the 20 steps `t_1 = 0 < ... < t_20 = 999`, DDIM's |
-| Eq. 5, Appendix C | `coefficients`, `f` | the wrapper `c_skip * x + c_out * guess_of_x0`, exact at `t = 0` |
+| Eq. 5, Appendix C | `coefficients`, `f` | the wrapper `c_skip * x + c_out * network`, exact at `t = 0` |
 | Algorithm 2, `Phi` | `ddim_step` | one teacher step along the path (DDIM Eq. 12, `eta = 0`) |
 | Algorithm 2, `d` | `pseudo_huber` | the distance, from the improved-techniques paper |
 | Algorithm 2 | `loss` | noise to `t_{n+1}`, teacher step to `t_n`, compare `f` at both |
@@ -108,16 +118,14 @@ uv run python -m consistency.figures                # redraw the figures
 
 ## What to look at
 
-**Points in 2D first.** Faces have too many numbers to draw, so here the same method runs on points from 8 blobs (as in [flow matching](../flow_matching/)'s `trajectories.png`). A tiny network is trained with DDPM's loss, then distilled with the exact `consistency.loss` that `train.py` uses. All four panels start from the same 500 noise points; the title gives the average distance from a sample to its nearest blob (points from the data itself: about 0.06).
+**Points in 2D first.** Faces have too many numbers to draw, so here the same method runs on points from 8 blobs (as in [flow matching](../flow_matching/)'s `trajectories.png`). A tiny network is trained with DDPM's loss, then distilled with the exact `consistency.loss` that `train.py` uses. All four panels start from the same 500 noise points; the title gives the average distance from a sample to its nearest blob (points from the data itself: about 0.06). Distilling takes 4,000 steps, under a minute on the CPU.
 
 ![toy](figures/toy.png)
 
 - **DDIM, 1 step** fails completely: every point lands on the edge of the square. At step 999 the guess of `x0` divides the noise prediction's small error by `sqrt(alpha_bar_999) = 0.006`, so it shoots far out and gets clipped to [-1, 1].
 - **DDIM, 20 steps** is what the student is taught: points on the ring of blobs, with some between the blobs.
-- **Consistency model, 1 step** has learned to aim at the blobs: half the distance of DDIM's 1 step, and many points sit in the blobs. But it is still far noisier than the 20 DDIM steps it imitates.
-- **2 steps** helps a little.
-
-The scatter in the consistency panels comes from the same division by 0.006: to put a point within 0.05 of where it should go, the network has to get its noise prediction right to about 0.0003. That is hard for a small network (see the limits below).
+- **Consistency model, 1 step** lands on the same ring as the 20 DDIM steps, in one network call: 0.14 from the blobs against the teacher's 0.11. A few points stray inside the ring.
+- **2 steps** is not better here (0.16): re-noising back to step 499 and jumping again spreads the points a little. The paper picks the intermediate time by search; 499 is just the even split.
 
 <!-- Face figures, once runs/consistency/model.pt exists (uv run python -m consistency.figures):
 steps.png: three starting noises; rows DDIM and consistency, columns 1, 2, 4 steps and DDIM 20 steps (the teacher's answer).
@@ -137,15 +145,15 @@ Describe what is actually visible. -->
 
 - **DDPM's steps instead of noise levels.** The paper works with `x = x0 + sigma * noise` and `sigma` from 0.002 to 80. Here everything stays on DDPM's 1000 steps, so the teacher can be used as it is. The grid is DDIM's 20 evenly spaced steps; the paper used 18 points (CIFAR-10) or 40, spaced by noise level.
 - **The teacher's step is DDIM**, which is a simple one-step (Euler-like) solver of the teacher's path. The paper's best CD results used Heun's solver, which costs two teacher calls per step.
-- **`f` wraps DDPM's guess of `x0`**, not a raw network output, and `c_skip`, `c_out` use the step number (`10 t`) instead of the noise level. Both come from [Latent Consistency Models](https://arxiv.org/abs/2310.04378) (Luo et al. 2023), which distil a noise-predicting model like this one. With the paper's own `c_skip` on DDPM's noise level, the untrained student would keep 89% of `x_t` at step 52, noise included, instead of using the teacher's good guess there.
+- **`c_skip`, `c_out` use the step number** (`10 t`) instead of the noise level, as in [Latent Consistency Models](https://arxiv.org/abs/2310.04378). The paper's formula on DDPM's noise level would still give `c_skip = 0.89` at step 52, so `f` there would be mostly the noisy `x_t` itself, and the network would have little say.
+- **The student starts from the teacher's weights but with a new meaning for its output** (the face instead of the noise), so it first relearns what to output. The paper's students start from a teacher that already outputs (a scaled) face.
 - **Pseudo-Huber instead of LPIPS**, from the improved-techniques paper; no extra network needed.
-- **Float32 for the student.** The other steps in this repo train in bf16. Here the student and its target run in float32 and only the teacher in bf16: bf16 rounds the noise prediction by about 0.002, and the guess of `x0` at step 999 multiplies that into about 0.36 per pixel. It makes training about 1.5x slower.
-- **Much smaller budget:** 40k iterations of batch 64, learning rate 2e-5, against the paper's 600k to 800k iterations of batch 512 to 2048.
+- **Much smaller budget:** 40k iterations of batch 64, learning rate 4e-5, against the paper's 600k to 800k iterations of batch 512 to 2048. Each iteration runs three networks (teacher, target, student), so it is about 0.7x as fast as a DDPM iteration: roughly 1.3 iterations per second, about 9 hours for 40k on an M5 Pro.
 - **Sampling times are evenly spaced** (999, 499 for 2 steps). The paper searched for the best ones.
 
 **Where it falls short.**
 
 - It can at best be as good as 20-step DDIM on the same DDPM model, and inherits all of that model's limits.
-- Predicting noise is a poor fit for one big jump: at step 999 a tiny error in the noise becomes a big error in the face (the toy figure). The paper's networks output the face more directly. On the toy data, letting the network output `x0` directly lands one-step samples at 0.12 from the blobs instead of 0.23 (both after 12,000 distillation steps, three times the figure's), but then the student no longer starts as DDIM.
+- The first part of training goes into relearning what the output means, not into consistency. With only 40k iterations that is a real cost.
 
-**Next:** [editing](../editing/) (coming).
+**Next:** [editing](../editing/).

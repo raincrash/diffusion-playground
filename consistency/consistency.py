@@ -17,7 +17,7 @@ the comments say where that changes a formula.
 import torch
 
 from ddim.ddim import timesteps
-from ddpm.ddpm import add_noise, alpha_bars, at, predict_x0
+from ddpm.ddpm import add_noise, alpha_bars, at, predict_x0  # predict_x0: the teacher's step only
 
 # --- The time grid (Section 4) ----------------------------------------------------
 # The paper splits time into N points t_1 < ... < t_N and only ever relates neighbours.
@@ -50,18 +50,21 @@ def coefficients(t):
 
 
 def f(model, x, t):
-    """Eq. 5: f(x, t) = c_skip(t) * x + c_out(t) * F(x, t), with F = DDPM's guess of x0.
+    """Eq. 5: f(x, t) = c_skip(t) * x + c_out(t) * F(x, t), with F = the network's output, read
+    directly as the clean image, as in the paper.
 
-    The paper's F is a raw network output. Ours is the guess of x0 made from the network's
-    noise prediction (ddpm.predict_x0), as in LCM. So the untrained student, which is the
-    DDPM network, is exactly "DDIM in one step", and training starts from something sensible.
-    The price: the guess divides the noise prediction's error by sqrt(alpha_bar_t), which is
-    0.006 at t = 999, so one-step faces need a very precise noise prediction (see the README).
+    Why not reuse DDPM's guess of x0 from the predicted noise (as Latent Consistency Models do)?
+    That guess, (x_t - sqrt(1 - alpha_bar_t) * eps) / sqrt(alpha_bar_t), divides the network's
+    error by sqrt(alpha_bar_t), which is 0.006 at t = 999: every error in the noise becomes
+    157 times bigger in the face. One-step samples live exactly there. On the 2D toy data the
+    direct output landed one-step samples about twice as close to the data (see the README).
+    The price: the student starts from the DDPM weights, which output noise, not faces. So it
+    does not start as "DDIM in one step"; it first has to relearn what its output means.
 
     Boundary condition f(x, t_1) = x: at t_1 = 0, c_skip = 1 and c_out = 0, so whatever the
     network says, a point that is already at the end of its path stays where it is."""
     c_skip, c_out = coefficients(t)
-    return c_skip * x + c_out * predict_x0(x, t, model(x, t).float())
+    return c_skip * x + c_out * model(x, t).float()
 
 
 # --- The teacher's ODE step (Phi in Algorithm 2) ------------------------------------
@@ -92,19 +95,20 @@ def loss(model, target, teacher, x0, bf16=False):
     model:   the student f_theta, the only one that learns
     target:  f_theta^-, a slow copy of the student (see train.py for its EMA)
     teacher: the frozen DDPM network, used only to take one ODE step
+    bf16:    run all three networks in bf16 (train.py does). bf16 rounds a network's output
+             by about 0.002; the student's output is the face itself, so that is a quarter of
+             one grey level. (With the noise-based guess of x0 it would have been 0.36 at t = 999.)
+             The teacher's DDIM step uses the noise directly, so it is fine in bf16 too.
     """
     n = torch.randint(0, N - 1, (len(x0),))  # n ~ U[1, N-1], here 0-based
     t_next, t = TS[n + 1].to(x0.device), TS[n].to(x0.device)
     x_next = add_noise(x0, t_next, torch.randn_like(x0))  # a point on the way to step t_{n+1}
-    with torch.no_grad():
-        # The teacher is only used without gradients, where bf16 is accurate enough.
-        with torch.autocast(x0.device.type, dtype=torch.bfloat16, enabled=bf16):
+    with torch.autocast(x0.device.type, dtype=torch.bfloat16, enabled=bf16):
+        with torch.no_grad():
             x_hat = ddim_step(teacher, x_next, t_next, t)  # one ODE step to its neighbour on the path
-        y = f(target, x_hat, t)                             # where the target says that point ends
-    # Student and target run in float32: at high noise the guess of x0 multiplies the
-    # network's noise error by 1 / sqrt(alpha_bar_t) (up to 157), and bf16's rounding then blurs it by ~0.36
-    # per pixel at t = 999. A consistency model lives off that guess, so it needs float32.
-    return pseudo_huber(f(model, x_next, t_next), y).mean()  # same end from both neighbours
+            y = f(target, x_hat, t)                        # where the target says that point ends
+        pred = f(model, x_next, t_next)                    # where the student says x_next ends
+    return pseudo_huber(pred, y).mean()  # same end from both neighbours
 
 
 # --- Sampling (Algorithm 1) ---------------------------------------------------------

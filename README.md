@@ -15,7 +15,7 @@ Faces from pure noise. That's a 9M-parameter DDPM after 80k iterations, about 12
 
 Then, using the same CelebA faces, from quickest to build to longest:
 
-- [ ] `editing/`: no training. Run DDIM backwards to turn a real face into its noise, then edit it: fill in a masked region, or turn a rough sketch into a face. ([SDEdit, Meng et al., 2021](https://arxiv.org/abs/2108.01073); [RePaint, Lugmayr et al., 2022](https://arxiv.org/abs/2201.09865))
+- [x] [`editing/`](editing/): no training. Run DDIM backwards to turn a real face into its noise, then edit it: fill in a masked region, or turn a rough sketch into a face. ([SDEdit, Meng et al., 2021](https://arxiv.org/abs/2108.01073); [RePaint, Lugmayr et al., 2022](https://arxiv.org/abs/2201.09865))
 - [ ] `guidance/`: train with CelebA's attribute labels (smiling, glasses, blond, …), then ask for them and turn the strength up. How text-to-image control works, with labels in place of text. ([Ho & Salimans, 2022](https://arxiv.org/abs/2207.12598))
 - [ ] `latent_diffusion/`: train a small autoencoder that compresses faces, then run diffusion on the compressed version. How Stable Diffusion works. ([Rombach et al., 2021](https://arxiv.org/abs/2112.10752))
 

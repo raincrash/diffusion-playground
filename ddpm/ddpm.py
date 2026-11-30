@@ -52,13 +52,13 @@ def predict_x0(x_t, t, eps):
 
 # --- Sampling (Algorithm 2) ---------------------------------------------------------
 @torch.no_grad()
-def sample(model, n, device="cpu", size=64, trace=None):
+def sample(model, n, device="cpu", size=64, trace=None, x=None):
     """Start from pure noise x_T and take 1000 small denoising steps.
 
     Each step removes a bit of the predicted noise, then adds back a little fresh
     noise (sigma_t * z) except on the very last step.
     trace: pass a list to record (t, x_t, guess of x0) at every step, for the figures."""
-    x = torch.randn(n, 3, size, size, device=device)
+    x = torch.randn(n, 3, size, size, device=device) if x is None else x.to(device)
     for i in reversed(range(T)):
         t = torch.full((n,), i, device=device, dtype=torch.long)
         eps = model(x, t)

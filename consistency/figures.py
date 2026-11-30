@@ -26,7 +26,7 @@ DDPM_RUN = Path("runs/ddpm")
 
 
 def times(k):
-    """k sampling times for Algorithm 1: 999 first, then evenly spaced, e.g. k = 4 -> 999, 749, 499, 249.
+    """k sampling times for Algorithm 1: 999 first, then evenly spaced, e.g. k = 4 -> 999, 749, 500, 250.
     The paper picks them by a search for the best FID; even spacing is the simple guess."""
     return torch.linspace(999, 0, k + 1)[:-1].round().long().tolist()
 

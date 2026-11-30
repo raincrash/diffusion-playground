@@ -97,7 +97,7 @@ Three things to see:
 - At 5 steps flow matching is already a clean (soft) face; DDIM's are grainy or broken. This is the straight-path payoff from `trajectories.png`, now on faces.
 - From the same noise, two separately trained networks end up at nearly the same face (rows 1-2 and 5-6). The noise decides most of the face, not the method. The middle pair only matches at 10+ steps: early on, flow matching heads for a different face before it settles.
 
-By 20 steps the two look alike. Flow matching's advantage is the 2-to-10-step range, which is what the next step, consistency models, pushes down to 1.
+By 20 steps the two look alike. Flow matching's advantage is the 2-to-10-step range, which consistency models (distilled from the DDPM) push down to 1.
 
 ## Simplifications and limits
 

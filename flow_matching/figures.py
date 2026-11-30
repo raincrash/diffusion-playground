@@ -26,9 +26,10 @@ DDPM_RUN = Path("runs/ddpm")
 def paths(images):
     """One face on its way to noise: along DDPM's schedule, and along flow matching's straight line."""
     ts = torch.linspace(0, 1, 11)
-    torch.manual_seed(0)
-    x0 = data.get_batch(images, 1).repeat(len(ts), 1, 1, 1)
-    eps = torch.randn_like(x0)
+    with torch.random.fork_rng(devices=[]):  # keep this seed from leaking into anything else
+        torch.manual_seed(0)
+        x0 = data.get_batch(images, 1).repeat(len(ts), 1, 1, 1)
+        eps = torch.randn_like(x0)
     along_ddpm = ddpm.add_noise(x0, (ts * (ddpm.T - 1)).round().long(), eps)
     along_line = flow.add_noise(x0, ts, eps)
 
@@ -171,7 +172,7 @@ def load(run, device):
 
 def steps(model, ddpm_model, device):
     """Few steps: DDIM on the trained DDPM against flow matching, at the same step counts.
-    The two networks turn the same noise into different faces; compare how clean they are."""
+    Same noise for both; compare how clean they are."""
     counts = [1, 2, 5, 10, 20, 50]
     noise = torch.randn(3, 3, 64, 64, generator=torch.Generator().manual_seed(1))
     rows = {}

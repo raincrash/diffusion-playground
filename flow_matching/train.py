@@ -35,7 +35,7 @@ out.mkdir(parents=True, exist_ok=True)
 
 images = data.load(fake=args.fake)
 model = UNet().to(device)
-ema = copy.deepcopy(model)  # a slow-moving average of the weights; we sample from this one
+ema = copy.deepcopy(model).eval().requires_grad_(False)  # eval: no dropout when sampling; a slow-moving average of the weights; we sample from this one
 opt = torch.optim.Adam(model.parameters(), lr=args.lr)
 start = 1
 if args.resume:

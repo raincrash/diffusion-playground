@@ -37,7 +37,7 @@ x_t = sqrt(alpha_bar_t) * x_0 + sqrt(1 - alpha_bar_t) * eps
 ```
 
 - `alpha_t` is how much of the image one step keeps.
-- `alpha_bar_t` is how much of the original survives all `t` steps (right plot above): near 1 at the start, near 0 at the end.
+- `alpha_bar_t` is how much of the original survives all `t` steps (its square root is the solid curve in the right plot above): near 1 at the start, near 0 at the end.
 
 Training (Algorithm 1): take a real face `x_0`, a random step `t` and random noise `eps`, make `x_t` with Eq. 4, and minimise
 
@@ -100,7 +100,7 @@ All of these come from the model after 80,000 iterations (~12 hours on an M5 Pro
 
 ![error per step](figures/error_per_step.png)
 
-**Generating a face.** Every other row is `x_t`, the image being generated; the row under it is the network's guess of where it is heading. The rough layout of a face appears by `t ≈ 700`, hair and background are settled by `t ≈ 400`, and the last few hundred steps only add detail. The guess changes its mind along the way: the first face starts out as a man at `t = 500`.
+**Generating a face.** Every other row is `x_t`, the image being generated; the row under it is the network's guess of where it is heading. The rough layout of a face appears by `t ≈ 700`, hair and background are settled by `t ≈ 300`, and the last few hundred steps only add detail. The guess changes its mind along the way: the first face starts out as a man at `t = 500`.
 
 ![denoising](figures/denoising.png)
 
@@ -116,14 +116,14 @@ All of these come from the model after 80,000 iterations (~12 hours on an M5 Pro
 
 ![loss](figures/loss.png)
 
-It is still falling, just slowly (mean per 10k iterations: 0.023 → 0.019 → 0.017 → 0.016). Two reasons it looks flat:
+It is still falling, just slowly (mean per 20k iterations: 0.021 → 0.018 → 0.017 → 0.016). Two reasons it looks flat:
 
 - Most of the loss can never go away. At small `t` there is so little noise that it can't be told apart from fine detail in the face, so the error there has a floor (see the figure above).
 - Sampling runs the network 1000 times in a row, so a noise guess that is slightly better adds up to a clearly better face.
 
 So judge a diffusion model by its samples, not its loss curve: between 40k and 80k iterations the loss barely moves, but the faces get visibly better.
 
-The sawtooth that repeats every 2000 iterations is a bug, kept here because these figures come from that run: `train.py` reset the random seed to draw the same sample grid each time, and that also reset the batches, so training saw the same 2000 batches over and over. It is fixed now (`torch.manual_seed(it)` after drawing the grid); a new run gives a plain noisy curve.
+The sawtooth that repeats every 2000 iterations is a bug, kept here because these figures come from that run: `train.py` reset the random seed to draw the same sample grid each time, and that also reset the batches, so training saw the same 2000 batches over and over. It is fixed now: the grid's starting noise comes from its own `torch.Generator`, and nothing re-seeds the global random generator any more. A new run gives a plain noisy curve.
 
 ## Simplifications and limits
 

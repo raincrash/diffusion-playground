@@ -31,7 +31,7 @@ TS = torch.tensor(sorted(timesteps(N)))  # t_1 = 0, ..., t_N = 999
 
 # The paper's c_skip and c_out (Appendix C) live on its noise level sigma. Written with
 # DDPM's sigma_t = sqrt(1 - alpha_bar_t) / sqrt(alpha_bar_t) they switch over slowly: c_skip
-# is still 0.89 at t = 52, so the untrained student would keep most of the noise at the low
+# is still 0.88 at t = 52, so the untrained student would keep most of the noise at the low
 # grid points instead of using DDPM's (good) guess of x0 there. Latent Consistency Models
 # (Luo et al. 2023, arXiv 2310.04378), which distil a noise-predicting DDPM-style model like
 # ours, use the same formulas on the step number t, scaled by 10, so the switch is over by t = 1.
@@ -95,10 +95,8 @@ def loss(model, target, teacher, x0, bf16=False):
     model:   the student f_theta, the only one that learns
     target:  f_theta^-, a slow copy of the student (see train.py for its EMA)
     teacher: the frozen DDPM network, used only to take one ODE step
-    bf16:    run all three networks in bf16 (train.py does). bf16 rounds a network's output
-             by about 0.002; the student's output is the face itself, so that is a quarter of
-             one grey level. (With the noise-based guess of x0 it would have been 0.36 at t = 999.)
-             The teacher's DDIM step uses the noise directly, so it is fine in bf16 too.
+    bf16:    run all three networks in bf16 (train.py does); fine, because the student outputs
+             the face directly, so bf16's rounding stays below one grey level.
     """
     n = torch.randint(0, N - 1, (len(x0),))  # n ~ U[1, N-1], here 0-based
     t_next, t = TS[n + 1].to(x0.device), TS[n].to(x0.device)

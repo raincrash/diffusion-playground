@@ -63,21 +63,13 @@ c_out(t)  = 10 t / sqrt((10 t)^2 + 0.25)       0 at t = 0, about 1 from t = 1 on
 - At `t = 0`, `f(x, 0) = 1 * x + 0 * network = x`: the boundary condition, exactly.
 - At every other grid step, `f` is just the network's output.
 
-**Why the network outputs the face, not the noise.** The student starts from the DDPM weights, which predict noise. The obvious alternative, used by [Latent Consistency Models](https://arxiv.org/abs/2310.04378), keeps that meaning and uses DDPM's guess of the face instead:
-
-```
-guess_of_x0 = (x_t - sqrt(1 - alpha_bar_t) * predicted_noise) / sqrt(alpha_bar_t)
-```
-
-Then the untrained student is exactly "DDIM in one step", a nice place to start. But at `t = 999`, `sqrt(alpha_bar_t) = 0.006`: every error in the predicted noise ends up 157 times bigger in the face, and the one-step sample is made exactly there. On the 2D toy data below, that version landed one-step samples 0.29 from the data (0.23 after three times the training); the direct output lands them at 0.14. (bf16 makes it worse still: its rounding alone would blur the guess by 0.36 per pixel at `t = 999`.) The paper's own networks output the face directly too.
-
-The price: the DDPM weights output noise, but the student's output is read as a face. So the student does **not** start as one-step DDIM; it first has to relearn what its output means. The weights still give it a head start: everything the network knows about faces and noise is in there.
+**Why the network outputs the face, not the noise.** The student starts from the DDPM weights, which predict noise. Reusing DDPM's guess of the face from that noise (as [Latent Consistency Models](https://arxiv.org/abs/2310.04378) do) divides every error by `sqrt(alpha_bar_999) = 0.006`, so errors become 157 times bigger exactly where one-step samples are made. So here, as in the paper, the network outputs the face directly. The price: it first has to relearn what its output means.
 
 **Sampling (Algorithm 1).** One step is `x = f(noise, 999)`. For more steps, add noise back and jump again:
 
 ```
 x = f(noise, 999)
-for s in (499,):                              # or (749, 499, 249) for 4 steps
+for s in (500,):                              # or (749, 500, 250) for 4 steps
     x = sqrt(alpha_bar_s / alpha_bar_0) * x + sqrt(1 - alpha_bar_s / alpha_bar_0) * fresh_noise
     x = f(x, s)
 ```
@@ -125,7 +117,7 @@ uv run python -m consistency.figures                # redraw the figures
 - **DDIM, 1 step** fails completely: every point lands on the edge of the square. At step 999 the guess of `x0` divides the noise prediction's small error by `sqrt(alpha_bar_999) = 0.006`, so it shoots far out and gets clipped to [-1, 1].
 - **DDIM, 20 steps** is what the student is taught: points on the ring of blobs, with some between the blobs.
 - **Consistency model, 1 step** lands on the same ring as the 20 DDIM steps, in one network call: 0.14 from the blobs against the teacher's 0.11. A few points stray inside the ring.
-- **2 steps** is not better here (0.16): re-noising back to step 499 and jumping again spreads the points a little. The paper picks the intermediate time by search; 499 is just the even split.
+- **2 steps** is not better here (0.16): re-noising back to step 500 and jumping again spreads the points a little. The paper picks the intermediate time by search; 500 is just the even split.
 
 **Faces, in few steps** (`steps.png`). The same three noises as in DDIM's and flow matching's figures: DDIM on the DDPM, and the consistency model, at 1, 2 and 4 network calls, then DDIM at 20 steps (what the student was taught to land on).
 
@@ -134,14 +126,13 @@ uv run python -m consistency.figures                # redraw the figures
 - At 1 and 2 steps DDIM gives coloured noise; the consistency model gives a face. Flow matching at 1 step gave a blurry average face; this one has hair, eyes and a background.
 - The 1-step face is a rough copy of the teacher's 20-step answer: the same woman with dark hair, the same man in profile against blue. Blurrier and with smeared details, but the right face.
 - The bottom pair misses: the teacher's bald man with glasses comes out as a man with grey hair and a hint of glasses.
-- More steps do not make the same face sharper. Each extra step adds fresh noise and jumps again, so by 4 steps the face has drifted into a different person. With this little training, 1 step is the one to look at.
+- More steps do not make the same face sharper. Each extra step adds fresh noise and jumps again, so by 4 steps two of the three have drifted into a different person. With this little training, 1 step is the one to look at.
 
 **32 faces, one network call each** (`samples.png`).
 
 ![samples](figures/samples.png)
 
 Clearly faces, with expressions, hair and lighting, but soft and smudged next to DDPM's 1000 steps: about what 40k iterations, instead of the paper's 600k+, can buy.
-
 
 ## Simplifications and limits
 
@@ -156,11 +147,11 @@ Clearly faces, with expressions, hair and lighting, but soft and smudged next to
 
 - **DDPM's steps instead of noise levels.** The paper works with `x = x0 + sigma * noise` and `sigma` from 0.002 to 80. Here everything stays on DDPM's 1000 steps, so the teacher can be used as it is. The grid is DDIM's 20 evenly spaced steps; the paper used 18 points (CIFAR-10) or 40, spaced by noise level.
 - **The teacher's step is DDIM**, which is a simple one-step (Euler-like) solver of the teacher's path. The paper's best CD results used Heun's solver, which costs two teacher calls per step.
-- **`c_skip`, `c_out` use the step number** (`10 t`) instead of the noise level, as in [Latent Consistency Models](https://arxiv.org/abs/2310.04378). The paper's formula on DDPM's noise level would still give `c_skip = 0.89` at step 52, so `f` there would be mostly the noisy `x_t` itself, and the network would have little say.
+- **`c_skip`, `c_out` use the step number** (`10 t`) instead of the noise level, as in [Latent Consistency Models](https://arxiv.org/abs/2310.04378). The paper's formula on DDPM's noise level would still give `c_skip = 0.88` at step 52, leaving the network little say. LCM also drops `sigma_data` from `c_out`, so `c_out` goes to 1 and the network's output is the face itself.
 - **The student starts from the teacher's weights but with a new meaning for its output** (the face instead of the noise), so it first relearns what to output. The paper's students start from a teacher that already outputs (a scaled) face.
 - **Pseudo-Huber instead of LPIPS**, from the improved-techniques paper; no extra network needed.
-- **Much smaller budget:** 40k iterations of batch 64, learning rate 4e-5, against the paper's 600k to 800k iterations of batch 512 to 2048. Each iteration runs three networks (teacher, target, student), so it is about 0.7x as fast as a DDPM iteration: roughly 1.3 iterations per second, about 8 hours for 40k on an M5 Pro.
-- **Sampling times are evenly spaced** (999, 499 for 2 steps). The paper searched for the best ones.
+- **Much smaller budget:** 40k iterations of batch 64, learning rate 4e-5, against the paper's 600k to 800k iterations of batch 512 to 2048. About 8 hours on an M5 Pro (three networks run per iteration).
+- **Sampling times are evenly spaced** (999, 500 for 2 steps). The paper searched for the best ones.
 
 **Where it falls short.**
 
@@ -168,4 +159,4 @@ Clearly faces, with expressions, hair and lighting, but soft and smudged next to
 - One-step faces are soft and smudged, and extra steps drift to a different face instead of sharpening it.
 - The first part of training goes into relearning what the output means, not into consistency. With only 40k iterations that is a real cost.
 
-**Next:** [editing](../editing/).
+**Next:** [editing](../editing/) uses the trained DDPM, without new training, to invert real faces to noise, fill in masked regions and turn rough paintings into faces.

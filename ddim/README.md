@@ -6,7 +6,7 @@ DDPM makes good faces but needs 1000 network calls for each one. DDIM gets the s
 
 ## The idea
 
-At every step, the DDPM network predicts the noise in `x_t`. From that, DDPM computes a slightly cleaner image and then **adds fresh random noise** before the next step. That random part is why it has to take tiny steps.
+At every step, the DDPM network predicts the noise in `x_t`. From that, DDPM computes a slightly cleaner image and then **adds fresh random noise** before the next step. That random part is why it works best with tiny steps: with big steps the fresh noise can't be cleaned up in time, so faces come out softer.
 
 DDIM looks at the same prediction differently. The noise prediction also gives a guess of the clean face `x0` (the "guess" row in DDPM's `denoising.png`). So to get to an earlier step, just mix that guess with the predicted noise in the amounts that step should have:
 
@@ -48,7 +48,7 @@ With `eta = 0`, `sigma = 0` and the full step is the two-part mix above. The pap
 
 Both take one step the same way: predict the noise, turn it into a guess of `x0`, then build the image for the previous step out of the three parts of Eq. 12 above. The only difference is `sigma`, how much *new* noise goes in:
 
-- **DDPM:** `sigma` is about `sqrt(beta_t)`, so a little fresh noise is added at every step. Each step can only fix a little of it, so it needs all 1000 steps, one at a time. ([`ddpm.py`](../ddpm/ddpm.py) writes its step in a different form: it is Eq. 12 with `eta = 1`, except that its new noise is `sqrt(beta_t)`, a little larger than Eq. 16's `sigma`.)
+- **DDPM:** `sigma` is about `sqrt(beta_t)`, so a little fresh noise is added at every step. Each step can only clean up a little of it, so it is meant to run all 1000 steps; with fewer, faces get softer (the `eta = 1` rows in `steps.png`). ([`ddpm.py`](../ddpm/ddpm.py) writes its step in a different form: it is Eq. 12 with `eta = 1`, except that its new noise is `sqrt(beta_t)`, a little larger than Eq. 16's `sigma`.)
 - **DDIM:** `sigma = 0`. The image is built only from the guess and the noise it already has, so a step to any earlier step lands where it should, even 20 or 100 steps back.
 
 | | DDPM | DDIM |
@@ -105,7 +105,7 @@ The walk is along a sphere (`slerp` in [`figures.py`](figures.py)), not a straig
 
 **Where it falls short.**
 
-- 1 or 2 steps fail: you get a blob of colour, not a face. With so few steps almost everything rests on the guess of `x0` at `t = 999`, which is still mostly noise (first "guess" column in DDPM's `denoising.png`).
+- 1 or 2 steps fail: you get a blob of colour, not a face (see the DDIM rows of [flow matching's `steps.png`](../flow_matching/figures/steps.png)). With so few steps almost everything rests on the guess of `x0` at `t = 999`, which is still mostly noise (first "guess" column in DDPM's `denoising.png`).
 - At 10 steps faces are softer and can have small smudges.
 - It inherits every limit of the [DDPM](../ddpm/) model: 9M parameters, 64x64, 80k iterations, judged by eye, trained in the run with the seeding bug.
 

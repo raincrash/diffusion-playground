@@ -35,7 +35,7 @@ out.mkdir(parents=True, exist_ok=True)
 
 images = data.load(fake=args.fake)
 model = UNet().to(device)
-ema = copy.deepcopy(model)  # a slow-moving average of the weights; we sample from this one
+ema = copy.deepcopy(model).eval().requires_grad_(False)  # eval: no dropout when sampling; a slow-moving average of the weights; we sample from this one
 opt = torch.optim.Adam(model.parameters(), lr=args.lr)
 start = 1
 if args.resume:
@@ -47,6 +47,11 @@ if args.resume:
 else:
     (out / "log.csv").write_text("iter,loss\n")
 print(f"{sum(p.numel() for p in model.parameters()) / 1e6:.1f}M parameters, training on {device}")
+
+# The starting noise for the sample grids, made once with its own generator, so nothing
+# re-seeds the global one (that used to make training repeat the same batches).
+# DDPM's per-step noise still varies, so grids differ slightly between checkpoints.
+grid_noise = torch.randn(8, 3, 64, 64, generator=torch.Generator().manual_seed(0))
 
 tick, last = time.time(), start - 1
 for it in range(start, args.iters + 1):
@@ -70,9 +75,7 @@ for it in range(start, args.iters + 1):
     if it % 2000 == 0 or it == args.iters:
         torch.save({"model": model.state_dict(), "ema": ema.state_dict(), "opt": opt.state_dict(), "iter": it},
                    out / "model.pt")
-        torch.manual_seed(0)  # same starting noise every time
-        plots.save_samples(ddpm.sample(ema, 8, device), out / f"samples-{it:06d}.png")
-        torch.manual_seed(it)  # back to fresh randomness, or every 2000 iterations would repeat the same batches
+        plots.save_samples(ddpm.sample(ema, 8, device, x=grid_noise), out / f"samples-{it:06d}.png")
 
 # Done: draw the figures that explain DDPM into ddpm/figures/.
 if not args.fake:

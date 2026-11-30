@@ -24,10 +24,7 @@ from shared.unet import UNet
 p = argparse.ArgumentParser()
 p.add_argument("--iters", type=int, default=40_000)
 p.add_argument("--batch", type=int, default=64)
-# Fine-tuning from DDPM's weights, so below DDPM's 2e-4 from scratch. The paper's CD runs used
-# 8e-6 (ImageNet 64) and 1e-5 (LSUN) for 600k iterations at batch 2048. We get 15x fewer
-# iterations, and the output layer has to relearn its meaning (noise -> clean image), so higher.
-# In 100-iteration tests 1e-4 relearned faster than 2e-5; 4e-5 is a middle, cautious choice.
+# Fine-tuning from DDPM's weights, so lower than DDPM's 2e-4; chosen by short tests.
 p.add_argument("--lr", type=float, default=4e-5)
 p.add_argument("--teacher", default="runs/ddpm/model.pt")
 p.add_argument("--out", default="runs/consistency")
@@ -50,7 +47,7 @@ model = copy.deepcopy(teacher).train().requires_grad_(True)
 # The target network theta^- of Algorithm 2, an EMA of the student with decay mu = 0.95 (the
 # paper's CD setting for ImageNet 64 and LSUN). It changes a little slower than the student,
 # so the student is not chasing a target that moves with every step it takes.
-# (Song & Dhariwal 2023 show mu must be 0 for consistency *training*, but say it can be nonzero for distillation.)
+# (Song & Dhariwal 2023 recommend mu = 0 for consistency *training*; distillation is not their focus.)
 target = copy.deepcopy(teacher)
 ema = copy.deepcopy(teacher)  # a separate, slow average of the student (0.9995), for sampling, like DDPM
 opt = torch.optim.Adam(model.parameters(), lr=args.lr)

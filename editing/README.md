@@ -82,7 +82,7 @@ Nothing is trained. These are new ways of *using* the network DDPM trained.
 
 `denoise_step` is DDIM's step with `eta = 1`. Going one step at a time it is DDPM's Algorithm 2 (with the other variance choice the DDPM paper allows); it also handles bigger jumps, which RePaint's 250-step schedule needs.
 
-There is no `train.py`. [`figures.py`](figures.py) loads the trained DDPM and draws the figures (5 to 10 minutes on an M5 Pro while another training run was using the GPU; RePaint takes most of it):
+There is no `train.py`. [`figures.py`](figures.py) loads the trained DDPM and draws the figures (about 5 minutes on an M5 Pro; RePaint takes most of it):
 
 ```bash
 uv run python -m editing.figures    # needs runs/ddpm/model.pt from ddpm/
@@ -118,7 +118,7 @@ None of the fills are the original person, and they don't have to be: the hole c
 
 - **Strokes are fake.** SDEdit's paper uses hand-drawn strokes. Here the "paintings" are made from real faces: blurred, then each pixel repainted with the nearest of 6 flat colours (`strokes` in [`figures.py`](figures.py)). It is an approximation, with the right look (flat blobs of colour) but not the right source.
 - **SDEdit's sampler.** SDEdit solves the reverse SDE; here that is the DDPM sampler, one step at a time from `t0`, with the same stochastic idea. One run per `t0`, no averaging over several runs.
-- **RePaint's schedule is the paper's** (250 steps, jump 10, 10 resamplings), but the 250 steps here come from skipping steps in the 1000-step schedule with `denoise_step`, not from a model trained for 250 steps. Going back up is done in one jump instead of 10 single steps; that gives the same distribution. The figure takes about 3 minutes for 6 faces, most of `figures.py`'s run time. Use `resample=5` or fewer to make it faster.
+- **RePaint's schedule is the paper's** (250 steps, jump 10, 10 resamplings), but the 250 steps here come from skipping steps in the 1000-step schedule with `denoise_step`, not from a model trained for 250 steps. Going back up is done in one jump instead of 10 single steps; that gives the same distribution. The figure takes about 3 minutes for 6 faces, most of `figures.py`'s run time. Lower `resample=` in `inpainting()` in `figures.py` to make it faster.
 - **Inversion is approximate**, because of the noise prediction taken one step early (see above). With 100 steps the faces come back close but not pixel-exact (error 0.045); the [oracle check](#checks) shows the code itself is exact.
 - **Faces from the training set.** The faces in the figures are the last ones in the CelebA array, picked by fixed index. The model was trained on all of CelebA, so it has seen them. On truly new faces inversion and inpainting would likely be a bit worse.
 - **64x64 and a small model.** Fine detail (eyes, teeth, glasses) is a few pixels wide, so fills and edits there are rough. The model also tends toward young women with long hair, which shows in SDEdit at high `t0`.
@@ -128,7 +128,7 @@ None of the fills are the original person, and they don't have to be: the hole c
 Before making the figures:
 
 - **Inversion with an oracle model**, one that returns the exact noise for a known image (`eps = (x_t - sqrt(ab) * x0) / sqrt(1 - ab)`): inverting and sampling back gives the image to within 6e-8, at 10, 50 and 1000 steps. So any error with the real model comes from the network's predictions and the approximation, not the code.
-- **Inversion with the real model**, 8 faces, mean absolute error after the round trip: 0.30 (10 steps), 0.16 (20), 0.062 (50), 0.035 (100), 0.019 (200).
+- **Inversion with the real model**, 8 faces (a different set from the figure's 4), mean absolute error after the round trip: 0.30 (10 steps), 0.16 (20), 0.062 (50), 0.035 (100), 0.019 (200).
 - **RePaint with nothing to fill** (mask all 1) returns the original exactly. **With everything to fill** (mask all 0) it gives ordinary random faces, unrelated to the input, like normal sampling.
 
 **Next:** guidance (coming).

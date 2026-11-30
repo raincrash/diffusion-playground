@@ -124,4 +124,4 @@ Where it falls short:
 - The faces are judged by eye; there is no FID.
 - 1 and 2 steps give a blurry average face, not a real one.
 
-**Next:** consistency models (coming).
+**Next:** [consistency models](../consistency/) distil a trained model into one that jumps from noise to a face in one step.

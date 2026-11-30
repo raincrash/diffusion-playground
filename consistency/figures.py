@@ -16,7 +16,7 @@ import torch
 from consistency import consistency
 from ddim import ddim
 from ddpm import ddpm
-from flow_matching.figures import ToyNet, toy_data, train_toy  # the 2D toy setup from flow matching
+from flow_matching.figures import toy_data, train_toy  # the 2D toy setup from flow matching
 from shared import plots
 from shared.unet import UNet
 

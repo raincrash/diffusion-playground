@@ -49,6 +49,9 @@ The DDPM distilled into a model that jumps from noise to a face in one network c
 uv run python -m shared.data     # downloads CelebA once (1.4 GB) -> data/celeba64.npy
 uv run python -m ddpm.train      # ~12 h on an M5 Pro, draws ddpm/figures/ at the end
 uv run python -m ddim.figures    # a couple of minutes, uses the trained DDPM
+uv run python -m flow_matching.train   # ~12 h
+uv run python -m consistency.train     # ~8 h, distils the trained DDPM
+uv run python -m editing.figures       # no training, uses the trained DDPM
 ```
 
 Works on Apple silicon, CUDA or CPU. Checkpoints go to `runs/` (not committed).

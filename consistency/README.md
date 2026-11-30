@@ -127,10 +127,21 @@ uv run python -m consistency.figures                # redraw the figures
 - **Consistency model, 1 step** lands on the same ring as the 20 DDIM steps, in one network call: 0.14 from the blobs against the teacher's 0.11. A few points stray inside the ring.
 - **2 steps** is not better here (0.16): re-noising back to step 499 and jumping again spreads the points a little. The paper picks the intermediate time by search; 499 is just the even split.
 
-<!-- Face figures, once runs/consistency/model.pt exists (uv run python -m consistency.figures):
-steps.png: three starting noises; rows DDIM and consistency, columns 1, 2, 4 steps and DDIM 20 steps (the teacher's answer).
-samples.png: 32 faces, one network call each.
-Describe what is actually visible. -->
+**Faces, in few steps** (`steps.png`). The same three noises as in DDIM's and flow matching's figures: DDIM on the DDPM, and the consistency model, at 1, 2 and 4 network calls, then DDIM at 20 steps (what the student was taught to land on).
+
+![steps](figures/steps.png)
+
+- At 1 and 2 steps DDIM gives coloured noise; the consistency model gives a face. Flow matching at 1 step gave a blurry average face; this one has hair, eyes and a background.
+- The 1-step face is a rough copy of the teacher's 20-step answer: the same woman with dark hair, the same man in profile against blue. Blurrier and with smeared details, but the right face.
+- The bottom pair misses: the teacher's bald man with glasses comes out as a man with grey hair and a hint of glasses.
+- More steps do not make the same face sharper. Each extra step adds fresh noise and jumps again, so by 4 steps the face has drifted into a different person. With this little training, 1 step is the one to look at.
+
+**32 faces, one network call each** (`samples.png`).
+
+![samples](figures/samples.png)
+
+Clearly faces, with expressions, hair and lighting, but soft and smudged next to DDPM's 1000 steps: about what 40k iterations, instead of the paper's 600k+, can buy.
+
 
 ## Simplifications and limits
 
@@ -148,12 +159,13 @@ Describe what is actually visible. -->
 - **`c_skip`, `c_out` use the step number** (`10 t`) instead of the noise level, as in [Latent Consistency Models](https://arxiv.org/abs/2310.04378). The paper's formula on DDPM's noise level would still give `c_skip = 0.89` at step 52, so `f` there would be mostly the noisy `x_t` itself, and the network would have little say.
 - **The student starts from the teacher's weights but with a new meaning for its output** (the face instead of the noise), so it first relearns what to output. The paper's students start from a teacher that already outputs (a scaled) face.
 - **Pseudo-Huber instead of LPIPS**, from the improved-techniques paper; no extra network needed.
-- **Much smaller budget:** 40k iterations of batch 64, learning rate 4e-5, against the paper's 600k to 800k iterations of batch 512 to 2048. Each iteration runs three networks (teacher, target, student), so it is about 0.7x as fast as a DDPM iteration: roughly 1.3 iterations per second, about 9 hours for 40k on an M5 Pro.
+- **Much smaller budget:** 40k iterations of batch 64, learning rate 4e-5, against the paper's 600k to 800k iterations of batch 512 to 2048. Each iteration runs three networks (teacher, target, student), so it is about 0.7x as fast as a DDPM iteration: roughly 1.3 iterations per second, about 8 hours for 40k on an M5 Pro.
 - **Sampling times are evenly spaced** (999, 499 for 2 steps). The paper searched for the best ones.
 
 **Where it falls short.**
 
 - It can at best be as good as 20-step DDIM on the same DDPM model, and inherits all of that model's limits.
+- One-step faces are soft and smudged, and extra steps drift to a different face instead of sharpening it.
 - The first part of training goes into relearning what the output means, not into consistency. With only 40k iterations that is a real cost.
 
 **Next:** [editing](../editing/).

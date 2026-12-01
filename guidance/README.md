@@ -129,3 +129,5 @@ uv run python -m guidance.figures
 - Attributes that rarely occur together in the data (a blond man in a hat) get few examples, so asking for them works less well.
 - Two network calls per step: guided sampling takes twice as long as DDIM.
 - Judged by eye; no FID or classifier scores.
+
+**Next:** [latent diffusion](../latent_diffusion/) runs the same DDPM on a small autoencoder's latents instead of pixels.

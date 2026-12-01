@@ -19,7 +19,7 @@ So far:
 - [x] [Consistency models](consistency/)
 - [x] [Editing](editing/): inversion, SDEdit, RePaint
 - [x] [Classifier-free guidance](guidance/)
-- [ ] Latent diffusion
+- [x] [Latent diffusion](latent_diffusion/)
 
 ## DDPM
 
@@ -60,6 +60,12 @@ No training, just the DDPM used differently. SDEdit: noise a rough painting part
 ![](guidance/figures/attributes.png)
 
 A DDPM that also gets six CelebA labels (man, smiling, glasses, blond, black hair, hat), hidden 10% of the time in training. At sampling it is asked with and without the label and pushed further along the difference. Each row is one noise: pose, lighting and background stay, and mostly the person too; the asked-for part changes. Turn the push up too far and the colours burn out.
+
+## Latent diffusion
+
+![](latent_diffusion/figures/compare.png)
+
+Squeeze each face into a 3×16×16 latent with a small autoencoder, run the same DDPM there, decode at the end. 16× fewer numbers: training took 2 hours instead of 12 (plus 2 for the autoencoder), and sampling is 4× faster. The price is softness: with only an L1 loss the decoder smooths away skin and hair texture.
 
 ## Notes
 

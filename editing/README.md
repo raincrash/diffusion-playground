@@ -131,4 +131,4 @@ Before making the figures:
 - **Inversion with the real model**, 8 faces (a different set from the figure's 4), mean absolute error after the round trip: 0.30 (10 steps), 0.16 (20), 0.062 (50), 0.035 (100), 0.019 (200).
 - **RePaint with nothing to fill** (mask all 1) returns the original exactly. **With everything to fill** (mask all 0) it gives ordinary random faces, unrelated to the input, like normal sampling.
 
-**Next:** guidance (coming).
+**Next:** [classifier-free guidance](../guidance/) trains the DDPM again with CelebA's labels, so you can ask for a smiling face, glasses or a hat.

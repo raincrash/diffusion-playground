@@ -18,7 +18,7 @@ So far:
 - [x] [Flow matching](flow_matching/)
 - [x] [Consistency models](consistency/)
 - [x] [Editing](editing/): inversion, SDEdit, RePaint
-- [ ] Classifier-free guidance
+- [x] [Classifier-free guidance](guidance/)
 - [ ] Latent diffusion
 
 ## DDPM
@@ -54,6 +54,12 @@ Distil the DDPM into a model that jumps straight to the end. One network call gi
 ![](editing/figures/sdedit.png)
 
 No training, just the DDPM used differently. SDEdit: noise a rough painting part of the way, then denoise it into a face. A little noise keeps the painting but looks smeared; a lot gives a realistic face that has forgotten the painting.
+
+## Classifier-free guidance
+
+![](guidance/figures/attributes.png)
+
+A DDPM that also gets six CelebA labels (man, smiling, glasses, blond, black hair, hat), hidden 10% of the time in training. At sampling it is asked with and without the label and pushed further along the difference. Each row is one noise: pose, lighting and background stay, and mostly the person too; the asked-for part changes. Turn the push up too far and the colours burn out.
 
 ## Notes
 

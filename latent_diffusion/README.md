@@ -123,4 +123,4 @@ uv run python -m latent_diffusion.figures
 - **Smaller everything**: the paper's CelebA-HQ LDM-4 (on its VQ-f4 autoencoder) diffuses 64 x 64 x 3 latents of 256 x 256 faces with a much larger UNet; here the latents are 16 x 16 x 3 and the UNet 6.6M. The autoencoder trains for 50k iterations at batch 64. Judged by eye, no FID.
 - DDIM's final clip to [-1, 1] is dropped for latents (see above); the decoded face is clipped instead.
 
-**Next:** none yet. This is the last step for now.
+**Next:** [DiT](../dit/) keeps the latents and swaps the UNet for a transformer.

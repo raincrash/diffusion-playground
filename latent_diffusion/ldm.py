@@ -11,12 +11,14 @@ the scale factor and a DDIM loop that does not clip to [-1, 1] (latents are not 
 """
 
 import math
+from pathlib import Path
 
 import torch
 
 from ddim.ddim import timesteps
 from ddpm.ddpm import alpha_bars, predict_x0
 from latent_diffusion.vae import VAE
+from shared import data
 
 UNET = dict(mults=(1, 2, 2), attn_res=(16, 8), size=16)  # UNet(**UNET): 16x16 -> 8x8 -> 4x4, 6.6M parameters
 
@@ -51,6 +53,23 @@ def encode_all(vae, images, device, batch=512):
             stds.append((0.5 * logvar).exp().half().cpu())
     # order: [batch0, batch0 mirrored, batch1, ...]; training draws random batches, so the order only matters for the scale factor's first 10,000
     return torch.cat(means), torch.cat(stds)
+
+
+def latents(vae, path, device, fake=False):
+    """Every face encoded once, kept in `path` so later runs (and dit/) skip the encoder.
+    Returns means, stds (as in encode_all) and the scale factor. Delete the file if you retrain the VAE."""
+    path = Path(path)
+    if path.exists():
+        saved = torch.load(path)
+        return saved["means"], saved["stds"], saved["scale"]
+    print("encoding every face (and its mirror image) once...")
+    means, stds = encode_all(vae, data.load(fake=fake), device)
+    # The scale factor, from the first 10,000 latents (the paper uses the first batch).
+    m, s = means[:10_000].float(), stds[:10_000].float()
+    scale = scale_factor(m + s * torch.randn(m.shape, generator=torch.Generator().manual_seed(0)))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    torch.save({"means": means, "stds": stds, "scale": scale}, path)
+    return means, stds, scale
 
 
 def get_batch(means, stds, n, scale, device):

@@ -5,7 +5,7 @@
   uv run python -m latent_diffusion.train --fake --iters 4 # check the code runs, on random images
 
 Needs the trained autoencoder (latent_diffusion/train_vae.py -> runs/latent_diffusion/vae/model.pt).
-The first run encodes every face once and keeps the latents in runs/latent_diffusion/latents.pt,
+The first run (of this or dit/train.py) encodes every face once into runs/latent_diffusion/latents.pt,
 so training itself never touches the encoder or a single pixel.
 Every 2000 iterations it saves the model and a grid of decoded samples (50 DDIM steps),
 always from the same starting noise. At the end it draws the figures in latent_diffusion/figures/.
@@ -21,7 +21,7 @@ import torch
 from ddpm import ddpm
 from latent_diffusion import ldm
 from latent_diffusion.vae import VAE
-from shared import data, plots
+from shared import plots
 from shared.unet import UNet
 
 p = argparse.ArgumentParser()
@@ -43,16 +43,7 @@ if args.fake:
     vae = VAE().to(device).eval().requires_grad_(False)  # untrained, only to check the code runs
 else:
     vae = ldm.load_vae(args.vae, device)
-if (out / "latents.pt").exists():
-    saved = torch.load(out / "latents.pt")  # delete this file if you retrain the VAE
-    means, stds, scale = saved["means"], saved["stds"], saved["scale"]
-else:
-    print("encoding every face (and its mirror image) once...")
-    means, stds = ldm.encode_all(vae, data.load(fake=args.fake), device)
-    # The scale factor, from the first 10,000 latents (the paper uses the first batch).
-    m, s = means[:10_000].float(), stds[:10_000].float()
-    scale = ldm.scale_factor(m + s * torch.randn(m.shape, generator=torch.Generator().manual_seed(0)))
-    torch.save({"means": means, "stds": stds, "scale": scale}, out / "latents.pt")
+means, stds, scale = ldm.latents(vae, out / "latents.pt", device, args.fake)
 print(f"{len(means)} latents of shape {tuple(means.shape[1:])}, scale factor {scale:.4f}")
 
 # --- DDPM on the latents: the same loop as ddpm/train.py --------------------------------

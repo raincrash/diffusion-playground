@@ -20,6 +20,7 @@ So far:
 - [x] [Editing](editing/): inversion, SDEdit, RePaint
 - [x] [Classifier-free guidance](guidance/)
 - [x] [Latent diffusion](latent_diffusion/)
+- [x] [DiT](dit/): a transformer instead of the UNet
 
 ## DDPM
 
@@ -66,6 +67,12 @@ A DDPM that also gets six CelebA labels (man, smiling, glasses, blond, black hai
 ![](latent_diffusion/figures/compare.png)
 
 Squeeze each face into a 3×16×16 latent with a small autoencoder, run the same DDPM there, decode at the end. 16× fewer numbers: training took 2 hours instead of 12 (plus 2 for the autoencoder), and sampling is 4× faster. The price is softness: with only an L1 loss the decoder smooths away skin and hair texture.
+
+## DiT
+
+![](dit/figures/compare.png)
+
+Swap the latent UNet for a small transformer: cut the latent into 2×2 patches, treat them as 64 tokens, and feed in the step through adaLN-Zero. Same latents, same loss, same sampler. It trains and samples twice as fast as the UNet, and the same noise usually gives the same face.
 
 ## Notes
 
